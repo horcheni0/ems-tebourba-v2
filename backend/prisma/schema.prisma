@@ -1,0 +1,366 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  nom       String
+  prenom    String
+  role      Role
+  note      Float    @default(0) // Rating from 0-10
+  remarques String?
+  line      Int?     // Production line number (1-6)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  productionEntries ProductionEntry[]
+  avisRecords      Avis[]
+
+  @@map("users")
+}
+
+model ProductionEntry {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  line           Int      // Production line (1-6)
+  cardCode       String   // Code de carte (model)
+  lot            String?  // Reference lot
+  quantity       Int      // Production quantity
+  timeSpent      Float    // Time spent in hours
+  failedCards    Int      // Number of failed cards
+  problemDetails String?
+  productionDate DateTime? // Specific production date (optional for backward compatibility)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Client and ClientCard relations
+  clientId       String?  @db.ObjectId
+  client         Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientCardId   String?  @db.ObjectId
+  clientCard     ClientCard? @relation(fields: [clientCardId], references: [id], onDelete: SetNull)
+
+  @@map("production_entries")
+}
+
+model LineObjective {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  line        Int      // Production line (1-6)
+  objective   Int      // Target quantity for this line
+  cardCode    String?  // Card code/model for this line objective
+  lot         String?  // Reference lot for this line objective
+  isActive    Boolean  @default(true) // Whether this objective is currently active
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("line_objectives")
+}
+
+model ExportPlan {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  date             DateTime // Date of the export plan creation
+  exportDate       DateTime // Planned export date
+  clientCode       String   // Client code
+  clientName       String   // Client name (ariston, bertelli, etc.)
+  productCode      String   // Product code
+  lotNumber        String   // Lot number
+  lotQuantity      Int      // Total quantity in the lot
+  shippedQuantity  Int      // Quantity to be shipped
+  notes            String?  // Optional notes/observations
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("export_plans")
+}
+
+
+model ObjectiveModification {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  line        Int      // Production line (1-6)
+  oldObjective Int     // Previous objective value
+  newObjective Int     // New objective value
+  oldCardCode  String? // Previous card code
+  newCardCode  String? // New card code
+  oldLot       String? // Previous lot reference
+  newLot       String? // New lot reference
+  modifiedAt  DateTime @default(now()) // When the modification was made
+  modifiedBy  String?  // Who made the modification (optional)
+
+  @@map("objective_modifications")
+}
+
+
+
+enum Role {
+  CONDUCTEUR_MACHINE
+  AVANT_FOUR
+  AOI
+}
+
+enum ControlStatus {
+  OK
+  NA
+  NOK
+}
+
+// New model for the Quality Document
+model QualityDocument {
+  id                 String         @id @default(auto()) @map("_id") @db.ObjectId
+  date               DateTime       @default(now())
+  controller         String
+  line               String
+  cardCode           String?
+  lot                String?
+  shift              String?
+  
+  // Document conformity fields
+  approligne         String?
+  approligneStatus   String?
+  for30r             Boolean        @default(false)
+  for094             Boolean        @default(false)
+  
+  // Conductor field
+  conducteur         String?
+  conducteurStatus   String?
+  
+  // Four fields
+  fourName           String?
+  fourStatus         String?
+  thermalProfile     Boolean        @default(false)
+  
+  // AOI fields
+  aoiName            String?
+  aoiStatus          String?
+  for252             Boolean        @default(false)
+  chariotNumber      Boolean        @default(false)
+  chariotPartsIdentified Boolean    @default(false)
+  
+  // 5S fields
+  trier              Boolean        @default(false)
+  nettoyer           Boolean        @default(false)
+  standardiser       Boolean        @default(false)
+  ranger             Boolean        @default(false)
+  suivre             Boolean        @default(false)
+  
+  // Line problems
+  hasProblems        Boolean        @default(false)
+  lineProblems       String?
+  problemMachines    Json?          // Store as JSON object with machine names as keys
+  
+  // Notes
+  notes              String?
+  
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@map("quality_documents")
+}
+
+model QualityControlSMD {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  date            DateTime       @default(now())
+  shift           Int?           // 1, 2, or 3 for different shifts
+  line            Int            // Production line (1-6)
+  cardCode        String?        // Code de carte (model)
+  lot             String?        // Reference lot
+  operator        String?        // Name of the operator who filled the form
+  
+  // Control points
+  mpmStatus       ControlStatus?
+  msrStatus       ControlStatus?
+  panaStatus      ControlStatus?
+  phyStatus       ControlStatus?
+  gsmStatus       ControlStatus?
+  samsungStatus   ControlStatus?
+  fourStatus      ControlStatus?
+  aoiStatus       ControlStatus?
+  
+  // Thermal profile check
+  thermalProfile  Boolean?
+  
+  // Chariot checks
+  chariotNumber   String?
+  chariotPartsOk  Boolean?
+  
+  notes           String?
+  qualityApproval Boolean        @default(false)
+  approvedBy      String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@map("quality_control_smd")
+}
+
+model TemperatureControl {
+  id                      String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  // Basic information
+  controller              String   // Name of the controller
+  zone                    String   // Zone (SMD or MAGAZA)
+  measurementDate         DateTime // Date of measurement
+  hour                    String   // Time of measurement
+  
+  // Temperature measurements for 5 zones (°C)
+  zone1Temp               Float?
+  zone2Temp               Float?
+  zone3Temp               Float?
+  zone4Temp               Float?
+  zone5Temp               Float?
+  
+  // Temperature observations
+  temperatureObservations String?
+  
+  // Humidity measurements for 5 zones (%)
+  zone1Humidity           Float?
+  zone2Humidity           Float?
+  zone3Humidity           Float?
+  zone4Humidity           Float?
+  zone5Humidity           Float?
+  
+  // Humidity observations
+  humidityObservations    String?
+  
+  // Calculated status based on measurements
+  temperatureStatus       String?  // OK, WARNING, NOK
+  humidityStatus          String?  // OK, WARNING, NOK
+  overallStatus           String?  // OK, WARNING, NOK
+  
+  // Timestamps
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@map("temperature_controls")
+}
+
+model ThermalProfile {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  // Basic information
+  controller      String   // Name of the controller
+  furnace         String   // Furnace name (HELLER, HOTFLOW7, EXELSUIS, etc.)
+  measurementDate DateTime // Date of measurement
+  
+  // File information
+  pdfFileName     String   // Original PDF file name
+  pdfFileUrl      String   // URL/path to stored PDF file
+  pdfFileSize     Int?     // File size in bytes
+  
+  // Timestamps
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("thermal_profiles")
+}
+
+model Feeder {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  date            DateTime       @default(now())
+  feederNumber    String
+  line            Int            // Production line (1-6)
+  
+  // Component status for each line
+  msrActive       Boolean?       // For lines 1, 2, 5, 6
+  msrNote         String?
+  
+  panaActive      Boolean?       // For lines 1, 2, 3
+  panaNote        String?
+  
+  phyActive       Boolean?       // For lines 1, 3, 4, 5, 6
+  phyNote         String?
+  
+  phy1Active      Boolean?       // For lines 3, 4, 5, 6
+  phy1Note        String?
+  
+  phy2Active      Boolean?       // For lines 3, 4, 5, 6
+  phy2Note        String?
+  
+  gsmActive       Boolean?       // For line 2
+  gsmNote         String?
+  
+  smgActive       Boolean?       // For line 4
+  smgNote         String?
+  
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@map("feeders")
+}
+
+model Avis {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  
+  // Controller information
+  controller      String   // Name of the controller
+  
+  // User relation
+  userId          String?  @db.ObjectId
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName        String   // Name of the user (stored directly for flexibility)
+  
+  // File upload (PDF or Image)
+  fileName        String?  // Original file name
+  fileUrl         String?  // URL/path to stored file
+  fileType        String?  // File type (pdf, jpg, png, etc.)
+  fileSize        Int?     // File size in bytes
+  
+  // Notes
+  notes           String?  // Additional notes/observations
+  
+  // Timestamps
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("avis_records")
+}
+
+model Client {
+  id                String      @id @default(auto()) @map("_id") @db.ObjectId
+  nom               String      // Client name
+  code              String      @unique // Client code (ARI001, BER002, etc.)
+  email             String?     // Client email
+  telephone         String?     // Client phone
+  adresse           String?     // Client address
+  contactPrincipal  String?     // Main contact person
+  notes             String?     // Additional notes
+  
+  // Relations
+  cartes            ClientCard[] // Client cards
+  productionEntries ProductionEntry[] // Production entries for this client
+  
+  // Timestamps
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@map("clients")
+}
+
+model ClientCard {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  nom             String   // Card name
+  code            String   // Card code
+  description     String?  // Card description
+  specifications  String?  // Technical specifications
+  
+  // Relations
+  clientId        String   @db.ObjectId
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  productionEntries ProductionEntry[] // Production entries using this card
+  
+  // Timestamps
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("client_cards")
+}
